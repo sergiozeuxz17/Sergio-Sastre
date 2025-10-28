@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tamagotchi de Sergio</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#60a5fa; --good:#22c55e; --bad:#ef4444;
+      --glass: rgba(255,255,255,0.04);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:linear-gradient(180deg,var(--bg),#071026);color:#e6eef8;display:flex;align-items:center;justify-content:center;padding:24px}
+    .wrap{width:100%;max-width:920px;background:var(--card);border-radius:14px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    header{display:flex;align-items:center;gap:14px}
+    h1{margin:0;font-size:20px}
+    .main{display:grid;grid-template-columns:320px 1fr;gap:18px;margin-top:14px}
+
+    /* mascota */
+    .pet-card{background:var(--glass);padding:18px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+    .pet-face{width:220px;height:220px;border-radius:20px;background:linear-gradient(180deg,#fffb, #ffffff08);display:flex;align-items:center;justify-content:center;font-size:96px;position:relative;overflow:hidden}
+    .pet-face.sleep{filter:brightness(.6);opacity:.9}
+    .pet-face.dead{filter:grayscale(1) contrast(.7);}
+
+    .controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+    button{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:10px;color:inherit;cursor:pointer}
+    button:active{transform:translateY(1px)}
+
+    .stats{display:flex;flex-direction:column;gap:10px;width:100%}
+    .stat-row{display:flex;align-items:center;gap:10px}
+    .stat-label{width:90px;font-size:13px;color:#cfe6ff}
+    .progress{flex:1;height:12px;background:#071122;border-radius:8px;overflow:hidden}
+    .bar{height:100%;width:50%;background:linear-gradient(90deg,var(--accent),#7dd3fc);transition:width .4s}
+    .bar.bad{background:linear-gradient(90deg,var(--bad),#f97316)}
+    .bar.good{background:linear-gradient(90deg,var(--good),#86efac)}
+
+    /* feed animation */
+    .food{position:absolute;bottom:8px;right:8px;font-size:28px;animation:pop .9s ease}
+    @keyframes pop{0%{transform:translateY(16px) scale(.6);opacity:0}50%{opacity:1}100%{transform:translateY(-10px) scale(1)} }
+
+    /* log */
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:12px;border-radius:12px;min-height:180px}
+    .row{display:flex;justify-content:space-between;align-items:center}
+    .actions{display:flex;gap:8px}
+
+    footer{margin-top:12px;font-size:13px;color:#a8c0e8}
+
+    @media (max-width:860px){.main{grid-template-columns:1fr} .pet-face{width:160px;height:160px;font-size:64px}}
+  </style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-label="Tamagotchi simple">
+    <header>
+      <div style="width:52px;height:52px;border-radius:12px;background:linear-gradient(180deg,#0ea5e9,#0369a1);display:flex;align-items:center;justify-content:center;font-size:28px">🐣</div>
+      <div>
+        <h1>Tamagotchi — tu mascota virtual</h1>
+        <div style="font-size:13px;color:#a8c0e8">Manténla alimentada, feliz y descansada. Se guarda automáticamente.</div>
+      </div>
+    </header>
+
+    <div class="main">
+      <section>
+        <div class="pet-card">
+          <div id="petFace" class="pet-face" role="img" aria-label="Mascota">🙂</div>
+
+          <div class="controls">
+            <button id="feedBtn">🍎 Alimentar</button>
+            <button id="playBtn">🎲 Jugar</button>
+            <button id="sleepBtn">😴 Dormir</button>
+            <button id="cleanBtn">🧼 Limpiar</button>
+            <button id="resetBtn">🔁 Reiniciar</button>
+          </div>
+
+          <div style="width:100%">
+            <div class="stats">
+              <div class="stat-row"><div class="stat-label">Hambre</div><div class="progress"><div id="hungerBar" class="bar"></div></div></div>
+              <div class="stat-row"><div class="stat-label">Felicidad</div><div class="progress"><div id="happyBar" class="bar good"></div></div></div>
+              <div class="stat-row"><div class="stat-label">Energía</div><div class="progress"><div id="energyBar" class="bar"></div></div></div>
+              <div class="stat-row"><div class="stat-label">Limpieza</div><div class="progress"><div id="cleanBar" class="bar"></div></div></div>
+              <div class="stat-row"><div class="stat-label">Edad</div><div id="ageText">0 días</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="panel">
+          <div class="row" style="margin-bottom:8px">
+            <strong>Registro de eventos</strong>
+            <div style="font-size:13px;color:#9fc6ff">Guardado localmente</div>
+          </div>
+          <div id="logArea" style="max-height:320px;overflow:auto;padding-right:6px"></div>
+        </div>
+
+        <footer>
+          Tip: Puedes modificar valores en el código para cambiar la velocidad del tiempo o los efectos.
+        </footer>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // Estado inicial y parámetros
+    const DEFAULT = {
+      hunger: 30, // 0 = lleno, 100 = muerto por hambre
+      happiness: 70, // 0 triste, 100 feliz
+      energy: 70, // 0 agotado
+      clean: 80,
+      ageDays: 0,
+      alive: true,
+      lastTick: Date.now()
+    };
+
+    // velocidad y efecto del juego (ajusta si quieres más lento/rápido)
+    const TICK_MS = 3000; // cada X ms ocurre un tick de tiempo
+    const AGE_TICK = 20 * 1000; // cada cuánto aumenta la edad (ms) — aquí: 20s = 1 "día" para demo
+
+    // recuperación/consumo por acciones
+    const ACTIONS = {
+      feed: {hungerDelta: -20, happinessDelta: +4},
+      play: {hungerDelta: +8, happinessDelta: +18, energyDelta: -12},
+      sleep: {energyDelta: +30, hungerDelta: +5},
+      clean: {cleanDelta: +30}
+    }
+
+    // referencias DOM
+    const petFace = document.getElementById('petFace');
+    const hungerBar = document.getElementById('hungerBar');
+    const happyBar = document.getElementById('happyBar');
+    const energyBar = document.getElementById('energyBar');
+    const cleanBar = document.getElementById('cleanBar');
+    const ageText = document.getElementById('ageText');
+    const logArea = document.getElementById('logArea');
+
+    // botones
+    const feedBtn = document.getElementById('feedBtn');
+    const playBtn = document.getElementById('playBtn');
+    const sleepBtn = document.getElementById('sleepBtn');
+    const cleanBtn = document.getElementById('cleanBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // cargar estado guardado o crear uno nuevo
+    let state = loadState() || {...DEFAULT, createdAt: Date.now()};
+
+    // utilidades
+    function clamp(v,min=0,max=100){return Math.min(max,Math.max(min, Math.round(v)))}
+    function log(msg){
+      const time = new Date().toLocaleTimeString();
+      const el = document.createElement('div');
+      el.textContent = `${time} — ${msg}`;
+      logArea.prepend(el);
+      // mantener pocas entradas
+      while(logArea.children.length > 150) logArea.removeChild(logArea.lastChild);
+    }
+
+    function saveState(){
+      try{localStorage.setItem('tama_state', JSON.stringify(state));}
+      catch(e){console.warn('No se pudo guardar');}
+    }
+
+    function loadState(){
+      try{const raw = localStorage.getItem('tama_state'); return raw?JSON.parse(raw):null}catch(e){return null}
+    }
+
+    // actualizar UI
+    function updateUI(){
+      hungerBar.style.width = (100 - state.hunger) + '%'; // hambre: barra muestra llenura
+      happyBar.style.width = state.happiness + '%';
+      energyBar.style.width = state.energy + '%';
+      cleanBar.style.width = state.clean + '%';
+      ageText.textContent = state.ageDays + (state.ageDays===1? ' día' : ' días');
+
+      // color logic
+      hungerBar.className = 'bar ' + (state.hunger>80? 'bad':'');
+      happyBar.className = 'bar good ' + (state.happiness<35? 'bad':'');
+      energyBar.className = 'bar ' + (state.energy<30? 'bad':'');
+      cleanBar.className = 'bar ' + (state.clean<30? 'bad':'');
+
+      // expression
+      if(!state.alive){ petFace.textContent = '☠️'; petFace.classList.add('dead'); }
+      else if(state.energy < 25) { petFace.textContent = '😴'; petFace.classList.add('sleep'); }
+      else if(state.happiness > 70) { petFace.textContent = '😄'; petFace.classList.remove('sleep'); }
+      else if(state.hunger > 70) { petFace.textContent = '😖'; petFace.classList.remove('sleep'); }
+      else { petFace.textContent = '🙂'; petFace.classList.remove('sleep'); petFace.classList.remove('dead'); }
+    }
+
+    // acciones del jugador
+    function doAction(action){
+      if(!state.alive) { log('La mascota ya no está viva. Reinicia para comenzar de nuevo.'); return }
+      const a = ACTIONS[action];
+      if(!a) return;
+
+      if(a.hungerDelta) state.hunger = clamp(state.hunger + a.hungerDelta);
+      if(a.happinessDelta) state.happiness = clamp(state.happiness + a.happinessDelta);
+      if(a.energyDelta) state.energy = clamp((state.energy || 0) + a.energyDelta);
+      if(a.cleanDelta) state.clean = clamp((state.clean || 0) + a.cleanDelta);
+
+      // animación simple
+      if(action === 'feed'){
+        const f = document.createElement('div'); f.className='food'; f.textContent='🍎'; petFace.appendChild(f);
+        setTimeout(()=>f.remove(),900);
+      }
+
+      logAction(action);
+      evaluateState();
+      updateUI();
+      saveState();
+    }
+
+    function logAction(action){
+      const names = {feed:'alimentada', play:'jugó', sleep:'durmió', clean:'limpia'};
+      log(`Has ${names[action]||action} a la mascota.`);
+    }
+
+    // evaluación de muerte o eventos
+    function evaluateState(){
+      // si hambre = 100 -> muere
+      if(state.hunger >= 100){ state.alive=false; log('La mascota murió de hambre.'); return }
+      // si energy=0 y happiness muy bajo
+      if(state.energy <= 0 && state.happiness < 8){ state.alive=false; log('La mascota falleció por agotamiento y tristeza.'); return }
+      // si limpieza muy baja por mucho tiempo
+      if(state.clean <= 0 && state.happiness < 6){ state.alive=false; log('La mascota enfermó por falta de higiene.'); return }
+    }
+
+    // tick de tiempo
+    let lastAgeIncrement = Date.now();
+    function tick(){
+      if(!state.alive) return;
+
+      // cada tick: el hambre sube, felicidad baja, energía baja, limpieza baja
+      state.hunger = clamp(state.hunger + 3);
+      state.happiness = clamp(state.happiness - 2);
+      state.energy = clamp(state.energy - 2);
+      state.clean = clamp(state.clean - 1);
+
+      // eventos aleatorios pequeños
+      if(Math.random() < 0.08) { state.happiness = clamp(state.happiness + 6); log('Tu mascota encontró algo divertido y se alegró.'); }
+      if(Math.random() < 0.03) { state.hunger = clamp(state.hunger + 10); log('Apareció un antojo inesperado.'); }
+
+      // edad
+      if(Date.now() - lastAgeIncrement >= AGE_TICK){ state.ageDays += 1; lastAgeIncrement = Date.now(); log('Tu mascota cumplió ' + state.ageDays + (state.ageDays===1?' día.':' días.')) }
+
+      evaluateState();
+      updateUI();
+      saveState();
+    }
+
+    // eventos de botones
+    feedBtn.addEventListener('click', ()=>doAction('feed'));
+    playBtn.addEventListener('click', ()=>doAction('play'));
+    sleepBtn.addEventListener('click', ()=>doAction('sleep'));
+    cleanBtn.addEventListener('click', ()=>doAction('clean'));
+    resetBtn.addEventListener('click', ()=>{
+      if(confirm('¿Reiniciar la mascota? Se perderá el progreso actual.')){
+        state = {...DEFAULT, createdAt: Date.now()}; saveState(); log('Juego reiniciado.'); updateUI(); logArea.innerHTML='';
+      }
+    });
+
+    // iniciar
+    function init(){
+      updateUI();
+      if(!loadState()) log('Bienvenido. Comienza cuidando de tu mascota.');
+      else log('Estado cargado desde almacenamiento local.');
+
+      // empezar loop
+      setInterval(tick, TICK_MS);
+    }
+
+    // iniciar la app
+    init();
+  </script>
+</body>
+</html>
